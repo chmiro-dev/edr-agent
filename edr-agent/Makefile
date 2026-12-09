@@ -19,16 +19,24 @@ ifeq ($(OS),Windows_NT)
 else
 	EXT :=
 endif
+# Protobuf paths
+PROTO_DIR := shared
+PROTO_FILE := telemetry.proto
+PROTO_GO_OUT := $(CORE_DIR)/shared/telemetry/v1
 
 .PHONY: all build build-core build-collector build-rules test clean check-isolation verify-phase1
 
+## Generate Go Protobuf bindings from shared/telemetry.proto (Rust uses prost-build in build.rs)
+proto-gen:
+	@echo "[*] Generating Go Protobuf code from $(PROTO_FILE)..."
+	@$(PYTHON) -c "import os, shutil, subprocess, sys; protoc = shutil.which('protoc'); (print('[ERROR] protoc not found on PATH') or sys.exit(1)) if not protoc else None; env = os.environ.copy(); (go_bin := os.path.join(os.path.expanduser('~'), 'go', 'bin')); (not shutil.which('protoc-gen-go', path=env.get('PATH', '')) and os.path.isdir(go_bin)) and env.__setitem__('PATH', go_bin + os.pathsep + env.get('PATH', '')); out_dir = '$(PROTO_GO_OUT)'; os.makedirs(out_dir, exist_ok=True); sys.exit(subprocess.call([protoc, '--proto_path=$(PROTO_DIR)', '--go_out=paths=source_relative:' + out_dir, 'telemetry.proto'], env=env))"
 all: build
 
 ## Build all polyglot components (Go Core + Rust Collector + Wasm Rules)
 build: build-core build-collector build-rules
 
 ## 1. Build Go Agent Core Orchestrator
-build-core:
+build-core: proto-gen
 	@echo "[*] Building Go Agent Core..."
 	@$(PYTHON) -c "import os, subprocess, sys; os.makedirs('$(BIN_DIR)', exist_ok=True); sys.exit(subprocess.call(['go', 'build', '-o', 'bin/edr-core$(EXT)', 'main.go'], cwd='$(CORE_DIR)'))"
 
